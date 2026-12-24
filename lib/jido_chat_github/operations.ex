@@ -4,6 +4,7 @@ defmodule Jido.Chat.GitHub.Operations do
   alias Jido.Chat.{Client, Signal}
   alias Jido.Chat.GitHub.Adapter
 
+  @spec invoke(atom(), Client.t() | term(), map(), keyword()) :: {:ok, map()} | {:error, term()}
   def invoke(
         operation,
         %Client{adapter: Adapter, credentials: %{token: token}} = client,

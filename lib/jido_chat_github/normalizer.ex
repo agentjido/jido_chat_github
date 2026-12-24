@@ -4,6 +4,7 @@ defmodule Jido.Chat.GitHub.Normalizer do
   alias Jido.Chat.{Client, Delivery}
   alias Jido.Chat.Signal.{Identity, MessageReceived, MessageUpdated, NormalizationFailed, Policy}
 
+  @spec normalize(Client.t(), term()) :: {:ok, Delivery.t()} | {:error, term()}
   def normalize(%Client{} = client, input) when is_map(input) or is_list(input) do
     items = if is_list(input), do: input, else: [input]
     delivery_id = "github:" <> digest({client.id, items})

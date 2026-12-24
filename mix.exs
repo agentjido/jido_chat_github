@@ -32,6 +32,11 @@ defmodule Jido.Chat.GitHub.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
+  # Plumbline requires Elixir 1.20. Keep it in the lock on older versions.
+  defp plumbline_envs do
+    if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
+  end
+
   defp deps do
     [
       {:jido_chat, path: "../jido_chat"},
@@ -40,7 +45,8 @@ defmodule Jido.Chat.GitHub.MixProject do
       {:dotenvy, "~> 1.2"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40.4", only: :dev, runtime: false},
-      {:git_ops, "~> 2.9", only: :dev, runtime: false}
+      {:git_ops, "~> 2.9", only: :dev, runtime: false},
+      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false}
     ]
   end
 
@@ -81,6 +87,10 @@ defmodule Jido.Chat.GitHub.MixProject do
         "README.md",
         "usage-rules.md",
         "docs/v3-upgrade-validation.md"
+      ],
+      groups_for_modules: [
+        Adapter: [Jido.Chat.GitHub, Jido.Chat.GitHub.Adapter],
+        Transport: [Jido.Chat.GitHub.Transport, Jido.Chat.GitHub.Transport.ReqClient]
       ]
     ]
   end
