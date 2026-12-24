@@ -1,9 +1,7 @@
 # Jido Chat GitHub
 
 > [!IMPORTANT]
-> **The standalone GitHub adapter is planned for deprecation.** The planned destination is the [Jido Chat v3 source](https://github.com/agentjido/jido_chat/tree/release/v3).
->
-> Continue to use the standalone adapter until Jido Chat provides the GitHub operations you need.
+> **This package is the maintained legacy line for Jido Chat 1.x.** It receives bug and security fixes. Future adapter work has been consolidated into Jido Chat v3 in [agentjido/jido_chat](https://github.com/agentjido/jido_chat).
 
 [![Hex.pm](https://img.shields.io/hexpm/v/jido_chat_github.svg)](https://hex.pm/packages/jido_chat_github)
 [![Hex Docs](https://img.shields.io/badge/hex-docs-lightgreen.svg)](https://hexdocs.pm/jido_chat_github/)
