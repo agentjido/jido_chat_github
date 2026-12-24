@@ -18,8 +18,12 @@ defmodule Jido.Chat.GitHub.AdapterTest do
   defmodule FakeTransport do
     @behaviour Jido.Chat.GitHub.Transport
 
-    def create_issue_comment(token, _owner, _repo, _number, body, opts) do
-      if observer = opts[:observer], do: send(observer, {:github_transport, token, opts})
+    def create_issue_comment(token, owner, repo, number, body, opts) do
+      if observer = opts[:observer] do
+        send(observer, {:github_transport, token, opts})
+        send(observer, {:github_target, owner, repo, number})
+      end
+
       {:ok, comment("1", body)}
     end
 
@@ -36,7 +40,10 @@ defmodule Jido.Chat.GitHub.AdapterTest do
       end
     end
 
-    def list_issue_comments(_token, _owner, _repo, _number, opts) do
+    def list_issue_comments(_token, owner, repo, number, opts) do
+      if observer = opts[:observer],
+        do: send(observer, {:github_page, owner, repo, number, opts[:per_page], opts[:page]})
+
       case opts[:provider_result] do
         :invalid -> {:ok, :invalid}
         :mixed -> {:ok, [comment("1", "hello"), :invalid]}
@@ -44,8 +51,12 @@ defmodule Jido.Chat.GitHub.AdapterTest do
       end
     end
 
-    def get_user(_token, id, _opts),
-      do: {:ok, %{"id" => id, "login" => "octocat", "name" => "Octo Cat"}}
+    def get_user(_token, id, opts) do
+      case opts[:provider_result] do
+        :list -> {:ok, [%{"id" => id}]}
+        _ -> {:ok, %{"id" => id, "login" => "octocat", "name" => "Octo Cat"}}
+      end
+    end
 
     defp comment(id, body) do
       %{
@@ -87,6 +98,7 @@ defmodule Jido.Chat.GitHub.AdapterTest do
 
     assert {:ok, _} = Jido.Chat.send_text(client, "agentjido/chat#1", "hello")
     assert_receive {:github_transport, "test-secret", opts}
+    assert_receive {:github_target, "agentjido", "chat", 1}
     assert opts[:marker] == :kept
     refute Keyword.has_key?(opts, :token)
     refute Keyword.has_key?(opts, :credentials)
@@ -105,6 +117,15 @@ defmodule Jido.Chat.GitHub.AdapterTest do
     assert page.data["result"]["next_cursor"] == "3"
     assert [%{"id" => "1", "text" => "hello"}] = page.data["result"]["messages"]
 
+    observed = %{client | config: [observer: self()]}
+
+    assert {:ok, last} =
+             execute(observed, FetchMessages, %{"room_id" => "agentjido/my.repo-x#7"})
+
+    assert_receive {:github_page, "agentjido", "my.repo-x", 7, 30, 1}
+    assert last.data["result"]["complete"] == true
+    assert last.data["result"]["next_cursor"] == nil
+
     assert {:ok, user} = execute(client, GetUser, %{"user_id" => "42"})
 
     assert user.data["result"] == %{
@@ -115,15 +136,25 @@ defmodule Jido.Chat.GitHub.AdapterTest do
   end
 
   test "rejects invalid operation input before transport I/O", %{client: client} do
-    assert {:error, :invalid_room_id} =
-             Operations.invoke(
-               :send_message,
-               client,
-               %{data: %{"room_id" => "invalid", "text" => "hello"}},
-               []
-             )
+    client = %{client | config: [observer: self()]}
 
-    assert {:error, :invalid_query_cursor} =
+    for room_id <- [
+          "invalid",
+          nil,
+          "agentjido/chat/extra#1",
+          "agentjido/..#1",
+          "agentjido/chat#0"
+        ] do
+      assert {:error, {:not_attempted, :invalid_room_id}} =
+               Operations.invoke(
+                 :send_message,
+                 client,
+                 %{data: %{"room_id" => room_id, "text" => "hello"}},
+                 []
+               )
+    end
+
+    assert {:error, {:not_attempted, :invalid_query_cursor}} =
              Operations.invoke(
                :fetch_messages,
                client,
@@ -131,8 +162,24 @@ defmodule Jido.Chat.GitHub.AdapterTest do
                []
              )
 
-    assert {:error, :invalid_room_id} =
-             Operations.invoke(:send_message, client, %{data: %{"room_id" => nil}}, [])
+    for limit <- [0, 101] do
+      assert {:error, {:not_attempted, :invalid_query_limit}} =
+               Operations.invoke(
+                 :fetch_messages,
+                 client,
+                 %{data: %{"room_id" => "agentjido/chat#1", "limit" => limit}},
+                 []
+               )
+    end
+
+    refute_received {:github_transport, _, _}
+    refute_received {:github_page, _, _, _, _, _}
+
+    assert {:error, %Jido.Chat.Error{signal: failed}} =
+             Jido.Chat.send_text(client, "agentjido/chat/extra#1", "hello")
+
+    assert failed.data["outcome"] == "not_attempted"
+    refute_received {:github_transport, _, _}
 
     assert {:error, {:not_attempted, :unsupported}} =
              Operations.invoke(:unknown, client, %{data: %{}}, [])
@@ -160,6 +207,14 @@ defmodule Jido.Chat.GitHub.AdapterTest do
                []
              )
 
+    assert {:error, :invalid_provider_result} =
+             Operations.invoke(
+               :get_user,
+               %{client | config: [provider_result: :list]},
+               %{data: %{"user_id" => "42"}},
+               []
+             )
+
     page = %{data: %{"room_id" => "agentjido/chat#1"}}
 
     for provider_result <- [:invalid, :mixed] do
@@ -174,6 +229,7 @@ defmodule Jido.Chat.GitHub.AdapterTest do
   end
 
   test "rejects a missing or empty token before transport I/O", %{client: client} do
+    client = %{client | config: [observer: self()]}
     request = %{data: %{"room_id" => "agentjido/chat#1", "text" => "hello"}}
 
     assert {:error, {:not_attempted, :missing_token}} =

@@ -97,34 +97,45 @@ defmodule Jido.Chat.GitHub.Operations do
   end
 
   defp call(:get_user, client, data, token, opts) do
-    with {:ok, raw} <- client.transport.get_user(token, data["user_id"], opts) do
-      {:ok,
-       %{"id" => identifier(raw["id"] || raw["login"] || data["user_id"])}
-       |> optional("username", raw["login"])
-       |> optional("display_name", raw["name"])}
+    case client.transport.get_user(token, data["user_id"], opts) do
+      {:ok, raw} when is_map(raw) ->
+        {:ok,
+         %{"id" => identifier(raw["id"] || raw["login"] || data["user_id"])}
+         |> optional("username", raw["login"])
+         |> optional("display_name", raw["name"])}
+
+      {:ok, _} ->
+        {:error, :invalid_provider_result}
+
+      error ->
+        error
     end
   end
 
   defp call(_, _, _, _, _), do: {:error, {:not_attempted, :unsupported}}
 
+  # GitHub owners use letters, digits and hyphens. Repository names add "." and "_",
+  # but cannot be "." or "..". Anything else would change the REST path.
   defp target(room_id) when is_binary(room_id) do
-    case Regex.run(~r|^([^/]+)/([^#]+)#([1-9][0-9]*)$|, room_id) do
+    case Regex.run(~r|^([A-Za-z0-9-]+)/(?!\.{1,2}#)([A-Za-z0-9._-]+)#([1-9][0-9]*)$|, room_id) do
       [_, owner, repo, number] ->
         {:ok, %{owner: owner, repo: repo, number: String.to_integer(number)}}
 
       _ ->
-        {:error, :invalid_room_id}
+        {:error, {:not_attempted, :invalid_room_id}}
     end
   end
 
-  defp target(_), do: {:error, :invalid_room_id}
+  defp target(_), do: {:error, {:not_attempted, :invalid_room_id}}
 
   defp page(data) do
-    with limit when is_integer(limit) and limit in 1..100 <- data["limit"] || 30,
-         {page, ""} when page > 0 <- Integer.parse(data["cursor"] || "1") do
+    with {:limit, limit} when is_integer(limit) and limit in 1..100 <-
+           {:limit, data["limit"] || 30},
+         {:cursor, {page, ""}} when page > 0 <- {:cursor, Integer.parse(data["cursor"] || "1")} do
       {:ok, [per_page: limit, page: page]}
     else
-      _ -> {:error, :invalid_query_cursor}
+      {:limit, _} -> {:error, {:not_attempted, :invalid_query_limit}}
+      {:cursor, _} -> {:error, {:not_attempted, :invalid_query_cursor}}
     end
   end
 
