@@ -54,7 +54,10 @@ defmodule Jido.Chat.GitHub.AdapterTest do
       {:ok, %{"id" => 123, "body" => body}}
     end
 
-    def delete_issue_comment(_, _, _, _opts), do: :ok
+    def delete_issue_comment(_, _, comment_id, _opts) do
+      send(self(), {:github_delete_comment, comment_id})
+      :ok
+    end
 
     def get_user("missing", _opts), do: {:error, {:github_api_error, 404, %{}}}
 
@@ -155,6 +158,19 @@ defmodule Jido.Chat.GitHub.AdapterTest do
            }
          ]}
 
+    # Comment 777 belongs to issue #41 and comment 778 to issue #42 of agentjido/demo.
+    def get_issue_comment(_, _, comment_id, _opts) when comment_id in [777, "777", 778, "778"] do
+      issue = if to_string(comment_id) == "777", do: 41, else: 42
+
+      {:ok,
+       %{
+         "id" => comment_id,
+         "body" => "hello",
+         "issue_url" => "https://api.github.com/repos/agentjido/demo/issues/#{issue}",
+         "user" => %{"login" => "mike"}
+       }}
+    end
+
     def get_issue_comment(_, _, _, _opts),
       do: {:ok, %{"id" => 123, "body" => "hello", "user" => %{"login" => "mike"}}}
 
@@ -199,6 +215,41 @@ defmodule Jido.Chat.GitHub.AdapterTest do
       send(self(), {:github_delete_comment_reaction, comment_id, reaction_id})
       :ok
     end
+  end
+
+  test "refuses comment operations on a comment from another issue" do
+    opts = [transport: FakeTransport]
+
+    assert {:error, :comment_not_in_room} =
+             Adapter.fetch_message("agentjido/demo#42", "777", opts)
+
+    assert {:error, :comment_not_in_room} =
+             Adapter.edit_message("agentjido/demo#42", 777, "changed", opts)
+
+    assert {:error, :comment_not_in_room} =
+             Adapter.delete_message("agentjido/demo#42", 777, opts)
+
+    assert {:error, :comment_not_in_room} =
+             Adapter.add_reaction("agentjido/demo#42", 777, "rocket", opts)
+
+    assert {:error, :comment_not_in_room} =
+             Adapter.remove_reaction("agentjido/demo#42", 777, "rocket", opts)
+
+    refute_received {:github_update_comment, _}
+    refute_received {:github_delete_comment, _}
+    refute_received {:github_create_comment_reaction, _, _}
+    refute_received {:github_delete_comment_reaction, _, _}
+
+    assert {:ok, _message} = Adapter.fetch_message("agentjido/demo#42", "778", opts)
+    assert {:ok, _response} = Adapter.edit_message("agentjido/demo#42", 778, "changed", opts)
+    assert_received {:github_update_comment, "changed"}
+    assert :ok = Adapter.delete_message("agentjido/demo#42", 778, opts)
+    assert_received {:github_delete_comment, 778}
+
+    assert :ok =
+             Adapter.delete_message("agentjido/demo#42", 777, [verify_room: false] ++ opts)
+
+    assert_received {:github_delete_comment, 777}
   end
 
   test "looks up a GitHub user as normalized user information" do

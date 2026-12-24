@@ -44,6 +44,8 @@ GitHub Issues has no read-receipt operation. The adapter reports `mark_as_read` 
 
 GitHub does not accept arbitrary binary uploads through the Issues comments API. Media support is implemented with GitHub Markdown links: remote image URLs render as images, and remote file/audio/video URLs render as links. Local file paths and in-memory uploads should be uploaded elsewhere first, then sent as public or GitHub-accessible URLs.
 
+GitHub comment IDs are unique within a repository, not an issue. Before `edit_message/4`, `delete_message/3`, or a comment reaction changes a comment, the adapter fetches it and returns `{:error, :comment_not_in_room}` if it belongs to a different issue than the Room ID. `fetch_message/3` applies the same check to the comment it reads. Pass `verify_room: false` to skip the extra request when the caller already knows the comment's issue.
+
 Replies are represented as quoted Markdown context because GitHub issue comments do not have native nested replies. Pass `reply_to_id`, `reply_to_text`, and optionally `reply_author` when sending a comment.
 
 ## Live testing
