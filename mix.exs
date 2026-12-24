@@ -2,6 +2,8 @@ defmodule Jido.Chat.GitHub.MixProject do
   use Mix.Project
 
   @version "1.0.0"
+  # Jido Chat V3 (release/v3). It has no GitHub adapter of its own.
+  @jido_chat_ref "6f7be72f20c19a9526a4482e11049f0b97f8d323"
   @source_url "https://github.com/agentjido/jido_chat_github"
   @description "GitHub Issues adapter package for Jido.Chat"
 
@@ -39,7 +41,7 @@ defmodule Jido.Chat.GitHub.MixProject do
 
   defp deps do
     [
-      {:jido_chat, path: "../jido_chat"},
+      chat_dependency(),
       {:req, "~> 0.5"},
       {:jason, "~> 1.4"},
       {:dotenvy, "~> 1.2"},
@@ -49,6 +51,20 @@ defmodule Jido.Chat.GitHub.MixProject do
       {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false},
       {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false}
     ]
+  end
+
+  # Set JIDO_CHAT_PATH to develop against a local Jido Chat checkout.
+  defp chat_dependency do
+    case {Mix.env(), System.get_env("JIDO_CHAT_PATH")} do
+      {env, path} when env in [:dev, :test] and is_binary(path) and path != "" ->
+        {:jido_chat, path: Path.expand(path, __DIR__), override: true}
+
+      {env, _path} when env in [:dev, :test] ->
+        {:jido_chat, github: "agentjido/jido_chat", ref: @jido_chat_ref, override: true}
+
+      _ ->
+        {:jido_chat, "~> 3.0.0-dev"}
+    end
   end
 
   defp aliases do

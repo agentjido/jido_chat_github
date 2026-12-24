@@ -16,11 +16,13 @@
 `jido_chat_github` adapts GitHub issue comments to the current Jido Chat V3
 Signal and adapter contracts.
 
-## Local V3 status
+## V3 status
 
-The `release/v3` branch uses the sibling `../jido_chat` working tree for local
-integration. It is not a published Hex dependency. Publication must select the
-released Jido Chat V3 Hex package and repeat all package checks.
+This package targets Jido Chat V3, which is not on Hex yet. In dev and test,
+`mix.exs` pins Jido Chat `release/v3` by commit. Set `JIDO_CHAT_PATH` to use a
+local Jido Chat checkout instead. The published package requires
+`jido_chat ~> 3.0.0-dev`, so it installs only once Jido Chat V3 is released.
+The Jido Chat V1 adapter was released as `v1.0.0`.
 
 ## Client and operations
 

@@ -33,19 +33,10 @@ jobs:
     name: Plumbline
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      # The Jido Chat V3 core this branch was last validated against.
-      JIDO_CHAT_REF: 6f7be72f20c19a9526a4482e11049f0b97f8d323
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # mix.exs resolves Jido Chat from the sibling ../jido_chat working tree.
-      - name: Check out Jido Chat V3 core
-        run: |
-          git init -q ../jido_chat
-          git -C ../jido_chat fetch -q --depth 1 https://github.com/agentjido/jido_chat "$JIDO_CHAT_REF"
-          git -C ../jido_chat checkout -q FETCH_HEAD
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
         with:
           otp-version: "29"
@@ -56,7 +47,7 @@ jobs:
             deps
             _build
             priv/plts
-          key: plumbline-${{ runner.os }}-otp29-elixir1.20-${{ env.JIDO_CHAT_REF }}-${{ hashFiles('mix.lock') }}
+          key: plumbline-${{ runner.os }}-otp29-elixir1.20-${{ hashFiles('mix.lock') }}
       - run: mix deps.get --check-locked
       - run: mix compile --warnings-as-errors
       # Assess the committed standard offline. LLM reviews stay local and are never run here.
