@@ -271,6 +271,45 @@ defmodule Jido.Chat.GitHub.AdapterTest do
     assert_user_request_path("ada", "/users/ada")
   end
 
+  test "encodes each caller value as a single GitHub path segment" do
+    {port, server} = start_http_server(self())
+
+    assert {:ok, %{}} =
+             ReqClient.get_issue_comment("own/er", "re?po", "1/../../user",
+               base_url: "http://127.0.0.1:#{port}"
+             )
+
+    assert_receive {:github_request,
+                    "GET /repos/own%2Fer/re%3Fpo/issues/comments/1%2F..%2F..%2Fuser HTTP/1.1"}
+
+    assert_receive {:http_server_stopped, ^server}
+
+    assert_user_request_path("octo/../cat", "/users/octo%2F..%2Fcat")
+  end
+
+  test "rejects Room and repository IDs that are not GitHub names before transport I/O" do
+    for room_id <- [
+          "agentjido/demo/extra#42",
+          "agentjido/..#42",
+          "agentjido/.#42",
+          "agent jido/demo#42",
+          "agentjido/de?mo#42"
+        ] do
+      assert {:error, :invalid_room_id} =
+               Adapter.send_message(room_id, "hello", transport: FakeTransport)
+    end
+
+    assert {:error, :invalid_repo_id} =
+             Adapter.list_threads("agentjido/demo/extra", transport: FakeTransport)
+
+    refute_received {:github_create_comment, _}
+
+    assert {:ok, _message} =
+             Adapter.fetch_message("agent-jido/jido_chat.github-x#42", "123",
+               transport: FakeTransport
+             )
+  end
+
   test "sends GitHub comment page and size parameters to the transport" do
     {port, server} = start_http_server(self(), "[]")
 

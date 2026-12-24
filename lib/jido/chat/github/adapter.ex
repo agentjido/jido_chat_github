@@ -1105,8 +1105,12 @@ defmodule Jido.Chat.GitHub.Adapter do
   defp room_id(repo, issue), do: "#{repo["owner"]["login"]}/#{repo["name"]}##{issue["number"]}"
   defp thread_id(room_id), do: "github:#{room_id}"
 
+  # GitHub owners use letters, digits and hyphens. Repository names add "." and "_",
+  # but cannot be "." or "..". Anything else would change the REST path.
+  @owner_repo "([A-Za-z0-9-]+)/(?!\\.{1,2}(?:#|\\z))([A-Za-z0-9._-]+)"
+
   defp parse_room_id(room_id) when is_binary(room_id) do
-    case Regex.run(~r{\A([^/\s]+)/([^#\s]+)#(\d+)\z}, room_id) do
+    case Regex.run(~r{\A#{@owner_repo}#(\d+)\z}, room_id) do
       [_, owner, repo, issue_number] ->
         {:ok, %{owner: owner, repo: repo, issue_number: String.to_integer(issue_number)}}
 
@@ -1138,7 +1142,7 @@ defmodule Jido.Chat.GitHub.Adapter do
   end
 
   defp parse_repo_id(repo_id) when is_binary(repo_id) do
-    case Regex.run(~r{\A([^/\s]+)/([^#\s]+)(?:#\d+)?\z}, repo_id) do
+    case Regex.run(~r{\A#{@owner_repo}(?:#\d+)?\z}, repo_id) do
       [_, owner, repo] -> {:ok, %{owner: owner, repo: repo}}
       _ -> {:error, :invalid_repo_id}
     end

@@ -7,28 +7,28 @@ defmodule Jido.Chat.GitHub.Transport.ReqClient do
 
   @impl true
   def create_issue(owner, repo, title, body, opts) do
-    request(:post, "/repos/#{owner}/#{repo}/issues", opts,
+    request(:post, repo_path(owner, repo, ["issues"]), opts,
       json: issue_create_body(title, body, opts)
     )
   end
 
   @impl true
   def create_issue_comment(owner, repo, issue_number, body, opts) do
-    request(:post, "/repos/#{owner}/#{repo}/issues/#{issue_number}/comments", opts,
+    request(:post, repo_path(owner, repo, ["issues", issue_number, "comments"]), opts,
       json: %{body: body}
     )
   end
 
   @impl true
   def update_issue_comment(owner, repo, comment_id, body, opts) do
-    request(:patch, "/repos/#{owner}/#{repo}/issues/comments/#{comment_id}", opts,
+    request(:patch, repo_path(owner, repo, ["issues", "comments", comment_id]), opts,
       json: %{body: body}
     )
   end
 
   @impl true
   def delete_issue_comment(owner, repo, comment_id, opts) do
-    case request(:delete, "/repos/#{owner}/#{repo}/issues/comments/#{comment_id}", opts) do
+    case request(:delete, repo_path(owner, repo, ["issues", "comments", comment_id]), opts) do
       {:ok, _} -> :ok
       {:error, _} = error -> error
     end
@@ -41,55 +41,55 @@ defmodule Jido.Chat.GitHub.Transport.ReqClient do
 
   @impl true
   def get_issue(owner, repo, issue_number, opts) do
-    request(:get, "/repos/#{owner}/#{repo}/issues/#{issue_number}", opts)
+    request(:get, repo_path(owner, repo, ["issues", issue_number]), opts)
   end
 
   @impl true
   def list_issue_comments(owner, repo, issue_number, opts) do
-    request(:get, "/repos/#{owner}/#{repo}/issues/#{issue_number}/comments", opts,
+    request(:get, repo_path(owner, repo, ["issues", issue_number, "comments"]), opts,
       params: comment_list_params(opts)
     )
   end
 
   @impl true
   def get_issue_comment(owner, repo, comment_id, opts) do
-    request(:get, "/repos/#{owner}/#{repo}/issues/comments/#{comment_id}", opts)
+    request(:get, repo_path(owner, repo, ["issues", "comments", comment_id]), opts)
   end
 
   @impl true
   def list_issues(owner, repo, opts) do
-    request(:get, "/repos/#{owner}/#{repo}/issues", opts, params: issue_list_params(opts))
+    request(:get, repo_path(owner, repo, ["issues"]), opts, params: issue_list_params(opts))
   end
 
   @impl true
   def create_issue_reaction(owner, repo, issue_number, content, opts) do
-    request(:post, "/repos/#{owner}/#{repo}/issues/#{issue_number}/reactions", opts,
+    request(:post, repo_path(owner, repo, ["issues", issue_number, "reactions"]), opts,
       json: %{content: content}
     )
   end
 
   @impl true
   def create_issue_comment_reaction(owner, repo, comment_id, content, opts) do
-    request(:post, "/repos/#{owner}/#{repo}/issues/comments/#{comment_id}/reactions", opts,
+    request(:post, repo_path(owner, repo, ["issues", "comments", comment_id, "reactions"]), opts,
       json: %{content: content}
     )
   end
 
   @impl true
   def list_issue_reactions(owner, repo, issue_number, opts) do
-    request(:get, "/repos/#{owner}/#{repo}/issues/#{issue_number}/reactions", opts)
+    request(:get, repo_path(owner, repo, ["issues", issue_number, "reactions"]), opts)
   end
 
   @impl true
   def list_issue_comment_reactions(owner, repo, comment_id, opts) do
-    request(:get, "/repos/#{owner}/#{repo}/issues/comments/#{comment_id}/reactions", opts)
+    request(:get, repo_path(owner, repo, ["issues", "comments", comment_id, "reactions"]), opts)
   end
 
   @impl true
   def delete_issue_reaction(owner, repo, issue_number, reaction_id, opts) do
     case request(
            :delete,
-           "/repos/#{owner}/#{repo}/issues/#{issue_number}/reactions/#{reaction_id}",
+           repo_path(owner, repo, ["issues", issue_number, "reactions", reaction_id]),
            opts
          ) do
       {:ok, _} -> :ok
@@ -101,7 +101,7 @@ defmodule Jido.Chat.GitHub.Transport.ReqClient do
   def delete_issue_comment_reaction(owner, repo, comment_id, reaction_id, opts) do
     case request(
            :delete,
-           "/repos/#{owner}/#{repo}/issues/comments/#{comment_id}/reactions/#{reaction_id}",
+           repo_path(owner, repo, ["issues", "comments", comment_id, "reactions", reaction_id]),
            opts
          ) do
       {:ok, _} -> :ok
@@ -144,8 +144,14 @@ defmodule Jido.Chat.GitHub.Transport.ReqClient do
 
   defp github_user_path(user_id) do
     path = if numeric_github_user_id?(user_id), do: "/user/", else: "/users/"
-    path <> URI.encode(to_string(user_id))
+    path <> segment(user_id)
   end
+
+  defp repo_path(owner, repo, rest),
+    do: Enum.map_join([:repos, owner, repo | rest], &("/" <> segment(&1)))
+
+  # Encode each value as one path segment so "/" or ".." cannot change the endpoint.
+  defp segment(value), do: URI.encode(to_string(value), &URI.char_unreserved?/1)
 
   defp numeric_github_user_id?(user_id) when is_integer(user_id), do: true
   defp numeric_github_user_id?(user_id) when is_binary(user_id), do: user_id =~ ~r/^\d+$/
