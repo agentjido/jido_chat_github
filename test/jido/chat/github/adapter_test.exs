@@ -93,6 +93,7 @@ defmodule Jido.Chat.GitHub.AdapterTest do
     assert deleted.data["result"] == %{"acknowledged" => true}
   end
 
+  @tag requirement: "token stays out of transport options"
   test "passes credentials separately from adapter config", %{client: client} do
     client = %{client | config: [observer: self(), marker: :kept]}
 
@@ -135,6 +136,7 @@ defmodule Jido.Chat.GitHub.AdapterTest do
            }
   end
 
+  @tag requirement: "invalid input is not attempted"
   test "rejects invalid operation input before transport I/O", %{client: client} do
     client = %{client | config: [observer: self()]}
 
@@ -228,6 +230,7 @@ defmodule Jido.Chat.GitHub.AdapterTest do
     end
   end
 
+  @tag requirement: "missing token is not attempted"
   test "rejects a missing or empty token before transport I/O", %{client: client} do
     client = %{client | config: [observer: self()]}
     request = %{data: %{"room_id" => "agentjido/chat#1", "text" => "hello"}}
