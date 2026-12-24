@@ -1,0 +1,1 @@
+["README.md", "lib/jido_chat_github/adapter.ex", "lib/jido_chat_github/operations.ex", "lib/jido_chat_github/normalizer.ex", "lib/jido_chat_github/transport.ex", "lib/jido_chat_github/transport/req_client.ex", "test/jido/chat/github/adapter_test.exs", "test/jido/chat/github/req_client_test.exs"]
