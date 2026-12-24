@@ -11,8 +11,6 @@ defmodule Jido.Chat.GitHub.Normalizer do
 
     with {:ok, signals} <- map_items(client, delivery_id, items),
          do: Delivery.new(client, delivery_id, signals)
-  rescue
-    _ -> Policy.error(:invalid_delivery)
   catch
     _, _ -> Policy.error(:invalid_delivery)
   end
