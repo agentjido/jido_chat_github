@@ -34,7 +34,11 @@ client = Jido.Chat.Client.new!(Jido.Chat.GitHub.Adapter,
 comment_id = result.data["result"]["id"]
 ```
 
-A GitHub Room ID has the form `owner/repository#issue_number`.
+A GitHub Room ID has the form `owner/repository#issue_number`. Other forms,
+such as a repository path with an extra `/`, fail before any request.
+
+For tests, pass `transport: MyFakeTransport` to `Jido.Chat.Client.new!/2`. The
+module implements the six callbacks of `Jido.Chat.GitHub.Transport`.
 
 The current native operations are:
 
@@ -45,20 +49,48 @@ The current native operations are:
 - `fetch_messages`
 - `get_user`
 
-All other core operations are explicitly unsupported. Unsupported operations
-stop before provider I/O.
+Send, edit and delete use `Jido.Chat.send_text/4`, `Jido.Chat.edit_message/5`
+and `Jido.Chat.delete_message/4`. Fetch a message, a page of messages or a
+user by building the request Signal and calling `Jido.Chat.execute/2`.
+
+```elixir
+request =
+  Jido.Chat.Signal.Policy.new!(Jido.Chat.Signal.FetchMessages, %{
+    "client_id" => client.id,
+    "request_id" => "github-fetch-1",
+    "room_id" => "agentjido/jido_chat#123",
+    "limit" => 30,
+    "cursor" => "1"
+  })
+
+{:ok, completed} = Jido.Chat.execute(client, request)
+page = completed.data["result"]
+```
+
+`limit` accepts 1 to 100 and defaults to 30. `cursor` is the GitHub page
+number as a string and defaults to `"1"`. A full page returns the next
+cursor; a shorter page returns `"complete" => true`.
+
+All other core operations are explicitly unsupported. Unsupported operations,
+invalid Room IDs and invalid page options stop before provider I/O, and their
+failure Signals report `"outcome" => "not_attempted"`.
 
 ## Inbound delivery
 
-Verify the GitHub webhook signature before normalization. Pass one complete,
-verified webhook payload to the client.
+Verify the GitHub webhook signature on the raw request body before
+normalization. Then decode the JSON and pass the map, with string keys, or a
+list of such maps to the client. A binary body is rejected as an invalid
+delivery.
 
 ```elixir
 {:ok, delivery} = Jido.Chat.normalize(client, verified_webhook_payload)
 signals = delivery.signals
 ```
 
-The adapter normalizes created and edited issue comments. The host decides how
+The adapter normalizes created and edited issue comments. A payload without an
+`action` counts as created. Any other item, such as a deleted comment, becomes
+a `NormalizationFailed` Signal in the successful delivery, so check each
+Signal's type. A comment without an `id` fails the whole delivery. The host decides how
 to send the resulting Signals to its Jido Chat plugin or Runtime. Jido Chat
 core owns managed Rooms, provider declarations, bridges, storage, and the
 application Signal Bus. This package starts no managed process tree.
