@@ -1,6 +1,8 @@
 defmodule Jido.Chat.GitHub.Normalizer do
   @moduledoc false
 
+  import Jido.Chat.GitHub.Fields
+
   alias Jido.Chat.{Client, Delivery}
   alias Jido.Chat.Signal.{Identity, MessageReceived, MessageUpdated, NormalizationFailed, Policy}
 
@@ -63,7 +65,8 @@ defmodule Jido.Chat.GitHub.Normalizer do
         "delivery_id" => delivery_id,
         "room_id" => room_id,
         "message_id" => identifier(comment["id"]),
-        "sender" => actor(comment["user"] || item["sender"]),
+        # The inbound Signal requires a sender ID.
+        "sender" => actor(comment["user"] || item["sender"]) || %{"id" => "unknown"},
         "text" => comment["body"] || ""
       }
       |> optional("timestamp", comment["updated_at"] || comment["created_at"])
@@ -105,15 +108,7 @@ defmodule Jido.Chat.GitHub.Normalizer do
 
   defp room(_, _), do: nil
 
-  defp actor(%{"id" => id} = user),
-    do: %{"id" => identifier(id)} |> optional("username", user["login"])
-
-  defp actor(_), do: %{"id" => "unknown"}
   defp item_id(item), do: "github:item:" <> digest(item)
-  defp identifier(nil), do: nil
-  defp identifier(value), do: to_string(value)
-  defp optional(map, _key, nil), do: map
-  defp optional(map, key, value), do: Map.put(map, key, value)
 
   defp digest(value) do
     :crypto.hash(:sha256, :erlang.term_to_binary(value, [:deterministic]))

@@ -2,6 +2,8 @@ defmodule Jido.Chat.GitHub.Operations do
   @moduledoc false
 
   alias Jido.Chat.{Client, Signal}
+  import Jido.Chat.GitHub.Fields
+
   alias Jido.Chat.GitHub.Adapter
 
   @spec invoke(atom(), Client.t() | term(), map(), keyword()) :: {:ok, map()} | {:error, term()}
@@ -178,13 +180,4 @@ defmodule Jido.Chat.GitHub.Operations do
   end
 
   defp message(_, _, _), do: {:error, :invalid_provider_result}
-
-  defp actor(%{"id" => id} = user),
-    do: %{"id" => identifier(id)} |> optional("username", user["login"])
-
-  defp actor(_), do: nil
-  defp identifier(nil), do: nil
-  defp identifier(value), do: to_string(value)
-  defp optional(map, _key, nil), do: map
-  defp optional(map, key, value), do: Map.put(map, key, value)
 end

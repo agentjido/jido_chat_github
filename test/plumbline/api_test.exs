@@ -57,6 +57,7 @@ defmodule Jido.Chat.GitHub.PlumblineAPITest do
   public_api Jido.Chat.GitHub.Transport.ReqClient do
   end
 
+  internal(Jido.Chat.GitHub.Fields)
   internal(Jido.Chat.GitHub.Normalizer)
   internal(Jido.Chat.GitHub.Operations)
 end
