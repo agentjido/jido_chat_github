@@ -7,21 +7,21 @@ defmodule Jido.Chat.GitHub.Transport.ReqClient do
 
   @impl true
   def create_issue_comment(token, owner, repo, issue_number, body, opts) do
-    request(token, :post, "/repos/#{owner}/#{repo}/issues/#{issue_number}/comments", opts,
-      json: %{body: body}
-    )
+    path = repo_path(owner, repo, "issues/#{segment(issue_number)}/comments")
+    request(token, :post, path, opts, json: %{body: body})
   end
 
   @impl true
   def update_issue_comment(token, owner, repo, comment_id, body, opts) do
-    request(token, :patch, "/repos/#{owner}/#{repo}/issues/comments/#{comment_id}", opts,
-      json: %{body: body}
-    )
+    path = repo_path(owner, repo, "issues/comments/#{segment(comment_id)}")
+    request(token, :patch, path, opts, json: %{body: body})
   end
 
   @impl true
   def delete_issue_comment(token, owner, repo, comment_id, opts) do
-    case request(token, :delete, "/repos/#{owner}/#{repo}/issues/comments/#{comment_id}", opts) do
+    path = repo_path(owner, repo, "issues/comments/#{segment(comment_id)}")
+
+    case request(token, :delete, path, opts) do
       {:ok, _} -> :ok
       {:error, _} = error -> error
     end
@@ -34,14 +34,14 @@ defmodule Jido.Chat.GitHub.Transport.ReqClient do
 
   @impl true
   def list_issue_comments(token, owner, repo, issue_number, opts) do
-    request(token, :get, "/repos/#{owner}/#{repo}/issues/#{issue_number}/comments", opts,
-      params: comment_list_params(opts)
-    )
+    path = repo_path(owner, repo, "issues/#{segment(issue_number)}/comments")
+    request(token, :get, path, opts, params: comment_list_params(opts))
   end
 
   @impl true
   def get_issue_comment(token, owner, repo, comment_id, opts) do
-    request(token, :get, "/repos/#{owner}/#{repo}/issues/comments/#{comment_id}", opts)
+    path = repo_path(owner, repo, "issues/comments/#{segment(comment_id)}")
+    request(token, :get, path, opts)
   end
 
   defp request(token, method, path, opts, req_opts \\ []) do
@@ -56,7 +56,7 @@ defmodule Jido.Chat.GitHub.Transport.ReqClient do
 
     transport_opts =
       case Keyword.get(opts, :req_adapter) do
-        adapter when is_atom(adapter) -> [adapter: adapter]
+        adapter when is_atom(adapter) and not is_nil(adapter) -> [adapter: adapter]
         _ -> []
       end
 
@@ -73,8 +73,13 @@ defmodule Jido.Chat.GitHub.Transport.ReqClient do
 
   defp github_user_path(user_id) do
     path = if numeric_github_user_id?(user_id), do: "/user/", else: "/users/"
-    path <> URI.encode(to_string(user_id))
+    path <> segment(user_id)
   end
+
+  defp repo_path(owner, repo, rest), do: "/repos/#{segment(owner)}/#{segment(repo)}/" <> rest
+
+  # Encode each value as one path segment so "/" or ".." cannot change the endpoint.
+  defp segment(value), do: URI.encode(to_string(value), &URI.char_unreserved?/1)
 
   defp numeric_github_user_id?(user_id) when is_integer(user_id), do: true
   defp numeric_github_user_id?(user_id) when is_binary(user_id), do: user_id =~ ~r/^\d+$/

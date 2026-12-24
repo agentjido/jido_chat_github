@@ -107,6 +107,30 @@ defmodule Jido.Chat.GitHub.Transport.ReqClientTest do
     request()
   end
 
+  test "uses Req's default adapter when no req_adapter is configured" do
+    {:ok, socket} = :gen_tcp.listen(0, [:binary, active: false])
+    {:ok, port} = :inet.port(socket)
+    :ok = :gen_tcp.close(socket)
+
+    assert {:error, %Req.TransportError{reason: :econnrefused}} =
+             ReqClient.get_user("secret", "octocat", base_url: "http://127.0.0.1:#{port}")
+  end
+
+  test "encodes each caller value as a single path segment" do
+    assert {:ok, %{}} =
+             ReqClient.get_issue_comment("secret", "owner", "repo", "1/../../user", options())
+
+    assert request().url.path == "/repos/owner/repo/issues/comments/1%2F..%2F..%2Fuser"
+
+    assert {:ok, %{}} =
+             ReqClient.create_issue_comment("secret", "own/er", "re?po", 4, "hi", options())
+
+    assert request().url.path == "/repos/own%2Fer/re%3Fpo/issues/4/comments"
+
+    assert {:ok, %{}} = ReqClient.get_user("secret", "octo/../cat", options())
+    assert request().url.path == "/users/octo%2F..%2Fcat"
+  end
+
   defp options do
     [base_url: "https://api.github.test", req_adapter: RecordingAdapter]
   end
