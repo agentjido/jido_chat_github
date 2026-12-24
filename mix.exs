@@ -46,7 +46,8 @@ defmodule Jido.Chat.GitHub.MixProject do
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40.4", only: :dev, runtime: false},
       {:git_ops, "~> 2.9", only: :dev, runtime: false},
-      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false}
+      {:plumbline, "1.0.0-rc.1", only: plumbline_envs(), runtime: false},
+      {:ex_dna, "~> 1.6", only: [:dev, :test], runtime: false}
     ]
   end
 
