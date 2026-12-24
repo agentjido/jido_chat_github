@@ -173,6 +173,7 @@ defmodule Jido.Chat.GitHub.Adapter do
   @impl true
   def edit_message(room_id, comment_id, text, opts \\ []) do
     with {:ok, target} <- parse_room_id(room_id),
+         :ok <- verify_comment_room(target, comment_id, opts),
          {:ok, body} <- render_text_body(text, opts),
          {:ok, raw} <-
            transport(opts).update_issue_comment(target.owner, target.repo, comment_id, body, opts) do
@@ -182,7 +183,8 @@ defmodule Jido.Chat.GitHub.Adapter do
 
   @impl true
   def delete_message(room_id, comment_id, opts \\ []) do
-    with {:ok, target} <- parse_room_id(room_id) do
+    with {:ok, target} <- parse_room_id(room_id),
+         :ok <- verify_comment_room(target, comment_id, opts) do
       transport(opts).delete_issue_comment(target.owner, target.repo, comment_id, opts)
     end
   end
@@ -274,7 +276,8 @@ defmodule Jido.Chat.GitHub.Adapter do
   def fetch_message(room_id, comment_id, opts \\ []) do
     with {:ok, target} <- parse_room_id(room_id),
          {:ok, comment} <-
-           transport(opts).get_issue_comment(target.owner, target.repo, comment_id, opts) do
+           transport(opts).get_issue_comment(target.owner, target.repo, comment_id, opts),
+         :ok <- comment_in_room(comment, target) do
       {:ok, message_from_comment(comment, room_id)}
     end
   end
@@ -337,7 +340,8 @@ defmodule Jido.Chat.GitHub.Adapter do
   @impl true
   def add_reaction(room_id, message_id, emoji, opts \\ []) do
     with {:ok, target} <- parse_room_id(room_id),
-         {:ok, content} <- github_reaction(emoji) do
+         {:ok, content} <- github_reaction(emoji),
+         :ok <- verify_reaction_room(target, message_id, opts) do
       create_reaction(target, message_id, content, opts)
     end
   end
@@ -372,6 +376,7 @@ defmodule Jido.Chat.GitHub.Adapter do
   def remove_reaction(room_id, message_id, emoji, opts \\ []) do
     with {:ok, target} <- parse_room_id(room_id),
          {:ok, content} <- github_reaction(emoji),
+         :ok <- verify_reaction_room(target, message_id, opts),
          {:ok, reaction_id} <- reaction_id(target, message_id, content, opts) do
       case reaction_target(opts) do
         :issue ->
@@ -1040,6 +1045,36 @@ defmodule Jido.Chat.GitHub.Adapter do
         transport(opts).list_issue_comment_reactions(target.owner, target.repo, message_id, opts)
     end
   end
+
+  # GitHub comment IDs are scoped to the repository, so a comment ID alone can
+  # reach a comment on another issue. Check the comment's issue before changing it.
+  # `verify_room: false` skips the extra request.
+  defp verify_comment_room(target, comment_id, opts) do
+    if Keyword.get(opts, :verify_room, true) do
+      with {:ok, comment} <-
+             transport(opts).get_issue_comment(target.owner, target.repo, comment_id, opts) do
+        comment_in_room(comment, target)
+      end
+    else
+      :ok
+    end
+  end
+
+  defp verify_reaction_room(target, message_id, opts) do
+    case reaction_target(opts) do
+      :issue -> :ok
+      :comment -> verify_comment_room(target, message_id, opts)
+    end
+  end
+
+  # Transports that omit issue_url cannot be checked and keep the earlier behavior.
+  defp comment_in_room(%{"issue_url" => issue_url}, target) when is_binary(issue_url) do
+    if String.ends_with?(issue_url, "/issues/#{target.issue_number}"),
+      do: :ok,
+      else: {:error, :comment_not_in_room}
+  end
+
+  defp comment_in_room(_comment, _target), do: :ok
 
   defp reaction_user_matches?(reaction, opts) do
     case Keyword.get(opts, :user_login) do
